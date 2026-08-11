@@ -46,11 +46,13 @@ defmodule EarssTranslateOpenai.PromptTest do
       {"translations": [{"key": "b0", "translated": "你好"}]}
       ```
       """
+
       assert {:ok, [%{key: "b0", translated: "你好"}]} = Prompt.parse_response(body)
     end
 
     test "falls back to one key: value pair per line" do
       body = "t: 你好\nb0: 世界"
+
       assert {:ok, [%{key: "t", translated: "你好"}, %{key: "b0", translated: "世界"}]} =
                Prompt.parse_response(body)
     end

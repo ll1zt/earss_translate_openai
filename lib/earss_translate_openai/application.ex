@@ -32,7 +32,7 @@ defmodule EarssTranslateOpenai.Application do
   # Host Earss exposes Earss.Translate.Registry. When running this package alone
   # (mix test), the module is absent — skip registration quietly.
   defp maybe_register do
-    registry = Module.concat([Earss, Translate, Registry])
+    registry = Module.concat([Earss, Enrichment, Registry])
 
     if Process.whereis(registry) &&
          Code.ensure_loaded?(registry) &&

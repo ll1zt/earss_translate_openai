@@ -3,7 +3,7 @@ defmodule EarssTranslateOpenai.Config do
   Runtime configuration for the OpenAI-compatible translator.
 
   Values come from `EARSS_TRANSLATE_OPENAI_*` environment variables; per-call
-  `translate/2` opts override them (tests inject a Bypass URL this way).
+  `enrich/2` opts override them (tests inject a Bypass URL this way).
 
   | Env var | Default |
   |---------|---------|
@@ -23,7 +23,7 @@ defmodule EarssTranslateOpenai.Config do
   @max_items_default 50
 
   @doc """
-  Resolve an effective config map from `translate/2` opts + env + defaults.
+  Resolve an effective config map from `enrich/2` opts + env + defaults.
 
   Opts may set `:base_url`, `:api_key`, `:model`, `:timeout_ms`, `:max_chars`,
   `:max_items` (all `nil`-able — a `nil`/missing opt falls through to env).
@@ -31,12 +31,19 @@ defmodule EarssTranslateOpenai.Config do
   @spec from_opts(keyword()) :: map()
   def from_opts(opts) do
     %{
-      base_url: Keyword.get(opts, :base_url) || env("EARSS_TRANSLATE_OPENAI_BASE_URL", @base_url_default),
+      base_url:
+        Keyword.get(opts, :base_url) || env("EARSS_TRANSLATE_OPENAI_BASE_URL", @base_url_default),
       api_key: Keyword.get(opts, :api_key) || env("EARSS_TRANSLATE_OPENAI_API_KEY", nil),
       model: Keyword.get(opts, :model) || env("EARSS_TRANSLATE_OPENAI_MODEL", @model_default),
-      timeout_ms: Keyword.get(opts, :timeout_ms) || env_int("EARSS_TRANSLATE_OPENAI_TIMEOUT_MS", @timeout_ms_default),
-      max_chars: Keyword.get(opts, :max_chars) || env_int("EARSS_TRANSLATE_OPENAI_MAX_CHARS_PER_REQUEST", @max_chars_default),
-      max_items: Keyword.get(opts, :max_items) || env_int("EARSS_TRANSLATE_OPENAI_MAX_ITEMS_PER_REQUEST", @max_items_default),
+      timeout_ms:
+        Keyword.get(opts, :timeout_ms) ||
+          env_int("EARSS_TRANSLATE_OPENAI_TIMEOUT_MS", @timeout_ms_default),
+      max_chars:
+        Keyword.get(opts, :max_chars) ||
+          env_int("EARSS_TRANSLATE_OPENAI_MAX_CHARS_PER_REQUEST", @max_chars_default),
+      max_items:
+        Keyword.get(opts, :max_items) ||
+          env_int("EARSS_TRANSLATE_OPENAI_MAX_ITEMS_PER_REQUEST", @max_items_default),
       json_mode: env_bool("EARSS_TRANSLATE_OPENAI_JSON_MODE", true)
     }
   end

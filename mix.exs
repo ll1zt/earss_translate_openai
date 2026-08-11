@@ -25,6 +25,7 @@ defmodule EarssTranslateOpenai.MixProject do
       # {:earss_source, github: "ll1zt/earss", sparse: "packages/earss_source", tag: "..."}
       {:earss_source, path: "../earss/packages/earss_source"},
       {:req, "~> 0.5"},
+      {:floki, "~> 0.36"},
       {:jason, "~> 1.4"},
       {:bypass, "~> 2.1", only: :test}
     ]
