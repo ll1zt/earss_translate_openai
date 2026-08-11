@@ -96,6 +96,11 @@ defmodule EarssTranslateOpenai.Client do
     raw |> String.slice(0, 200) |> String.replace(~r/\s+/, " ")
   end
 
+  defp brief(%{"error" => %{"message" => msg}}) when is_binary(msg), do: msg
+  defp brief(%{"error" => %{"message" => msg}}), do: to_string(msg)
+  defp brief(%{"error" => msg}) when is_binary(msg), do: msg
+  defp brief(%{} = map), do: inspect(map) |> String.slice(0, 200)
+
   defp brief(_), do: nil
 
   # —— bounded retry with exponential backoff ——
