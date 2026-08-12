@@ -14,6 +14,8 @@ defmodule EarssTranslateOpenai.Translator do
   `enrich/2` opts override them per call (see `EarssTranslateOpenai.Config`).
   """
 
+  require Logger
+
   @behaviour Earss.Source.Enricher
 
   alias EarssTranslateOpenai.{Client, Config, Prompt}
@@ -64,12 +66,13 @@ defmodule EarssTranslateOpenai.Translator do
   defp enrich_one(payload, target_lang, config, opts) do
     plan = build_plan(payload)
 
-    with {:ok, translations} <- translate_items(plan_items(plan), target_lang, config, opts),
+    with {:ok, translations, model_used} <-
+           translate_items(plan_items(plan), target_lang, config, opts),
          {:ok, fields} <- assemble(plan, translations) do
       {:ok,
        Map.merge(fields, %{
          ref: payload.ref,
-         meta: %{model: config.model}
+         meta: %{model: model_used}
        })}
     end
   end
@@ -92,7 +95,7 @@ defmodule EarssTranslateOpenai.Translator do
 
   # —— batching (max_items + max_chars) ——
 
-  defp translate_items([], _target_lang, _config, _opts), do: {:ok, []}
+  defp translate_items([], _target_lang, _config, _opts), do: {:ok, [], nil}
 
   defp translate_items(items, target_lang, config, opts) do
     with {:ok, batches} <- batch_items(items, config) do
@@ -131,20 +134,45 @@ defmodule EarssTranslateOpenai.Translator do
   defp chars(items), do: Enum.reduce(items, 0, &(&2 + String.length(&1.text)))
 
   defp translate_batches(batches, target_lang, config, opts) do
-    Enum.reduce_while(batches, {:ok, []}, fn batch, {:ok, acc} ->
+    Enum.reduce_while(batches, {:ok, [], nil}, fn batch, {:ok, acc, model_used} ->
       case translate_batch(batch, target_lang, config, opts) do
-        {:ok, results} -> {:cont, {:ok, acc ++ results}}
+        {:ok, results, used} -> {:cont, {:ok, acc ++ results, used || model_used}}
         {:error, _} = err -> {:halt, err}
       end
     end)
   end
 
-  defp translate_batch(items, target_lang, config, _opts) do
+  # Try the ordered model chain: each provider call is attempted on the next
+  # model when the previous one fails (quota exhausted, 5xx, timeout, …). The
+  # whole batch must succeed on one model for consistency (a batch split
+  # across models could interleave styles); the model that served it is
+  # reported back for `meta.model`.
+  defp translate_batch(items, target_lang, config, opts) do
+    try_models(items, target_lang, config, opts, Config.models(opts), nil)
+  end
+
+  # The last error is carried back: a single-model chain (or an exhausted
+  # chain) surfaces the underlying provider error for diagnosis instead of a
+  # bare :all_models_failed.
+  defp try_models(_items, _target_lang, _config, _opts, [], last_error) do
+    {:error, last_error || :no_models}
+  end
+
+  defp try_models(items, target_lang, config, opts, [{model, url} | rest], _last) do
+    cfg = %{config | model: model, base_url: url || config.base_url}
+
     with {:ok, content} <-
-           Client.chat_completions(Prompt.messages(items, target_lang, config), config),
+           Client.chat_completions(Prompt.messages(items, target_lang, cfg), cfg),
          {:ok, parsed} <- Prompt.parse_response(content),
          {:ok, results} <- match_keys(items, parsed) do
-      {:ok, results}
+      {:ok, results, model}
+    else
+      {:error, reason} ->
+        Logger.warning(
+          "earss_translate_openai model #{model} failed (#{inspect(reason)}); falling back"
+        )
+
+        try_models(items, target_lang, config, opts, rest, reason)
     end
   end
 

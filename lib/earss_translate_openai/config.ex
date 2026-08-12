@@ -48,6 +48,56 @@ defmodule EarssTranslateOpenai.Config do
     }
   end
 
+  @doc """
+  Ordered model chain for one `enrich/2` call (priority order, tried in
+  sequence — a failing model falls through to the next).
+
+  Returns `[{model, base_url}]` where `base_url` may be `nil` (use the global
+  `EARSS_TRANSLATE_OPENAI_BASE_URL`). Resolution:
+
+    * an explicit `:model` opt → single `[{model, base_url_opt_or_nil}]`
+    * `EARSS_TRANSLATE_OPENAI_MODELS` (comma-separated, priority order;
+      each entry may carry `model@base_url` to override the global endpoint)
+    * legacy `EARSS_TRANSLATE_OPENAI_MODEL` → single model
+  """
+  @spec models(keyword()) :: [{String.t(), String.t() | nil}]
+  def models(opts) do
+    base =
+      Keyword.get(opts, :base_url) || env("EARSS_TRANSLATE_OPENAI_BASE_URL", @base_url_default)
+
+    case Keyword.get(opts, :models) do
+      list when is_list(list) and list != [] ->
+        Enum.map(list, fn
+          {m, u} when is_binary(m) and is_binary(u) -> {m, u}
+          m when is_binary(m) -> {m, base}
+        end)
+
+      _ ->
+        case Keyword.get(opts, :model) do
+          m when is_binary(m) and m != "" ->
+            [{m, Keyword.get(opts, :base_url)}]
+
+          _ ->
+            case env("EARSS_TRANSLATE_OPENAI_MODELS", nil) do
+              nil ->
+                [{env("EARSS_TRANSLATE_OPENAI_MODEL", @model_default), base}]
+
+              raw ->
+                raw
+                |> String.split(",", trim: true)
+                |> Enum.map(&String.trim/1)
+                |> Enum.reject(&(&1 == ""))
+                |> Enum.map(fn item ->
+                  case String.split(item, "@", parts: 2) do
+                    [m, u] -> {String.trim(m), String.trim(u)}
+                    [m] -> {String.trim(m), base}
+                  end
+                end)
+            end
+        end
+    end
+  end
+
   @doc "Provider metadata for host admin UIs (env-derived)."
   @spec provider_info() :: map()
   def provider_info do

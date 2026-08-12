@@ -41,6 +41,59 @@ defmodule EarssTranslateOpenai.TranslatorTest do
   end
 
   describe "enrich/2" do
+    test "falls back to the next model when the primary fails (quota/5xx)" do
+      bypass = Bypass.open()
+      parent = self()
+
+      Bypass.expect(bypass, "POST", "/v1/chat/completions", fn conn ->
+        {:ok, body, conn} = read_body(conn)
+        payload = Jason.decode!(body)
+        model = payload["model"]
+        send(parent, {:model, model})
+
+        if model == "quota-model" do
+          send_resp(conn, 429, Jason.encode!(%{"error" => %{"message" => "quota"}}))
+        else
+          json_resp(
+            conn,
+            Jason.encode!(%{
+              "translations" => [
+                %{"key" => "t", "translated" => "你好世界"},
+                %{"key" => "b0", "translated" => "第一段。"},
+                %{"key" => "b1", "translated" => "第二段。"}
+              ]
+            })
+          )
+        end
+      end)
+
+      opts =
+        ok_opts(bypass)
+        |> Keyword.put(:models, ["quota-model", "backup-model"])
+        |> Keyword.put(:target_lang, "zh")
+
+      assert {:ok, [%{ref: 1, meta: %{model: "backup-model"}}]} =
+               Translator.enrich([@payload], opts)
+
+      assert_received {:model, "quota-model"}
+      assert_received {:model, "backup-model"}
+    end
+
+    test "all models failing returns an error" do
+      bypass = Bypass.open()
+
+      Bypass.expect(bypass, "POST", "/v1/chat/completions", fn conn ->
+        send_resp(conn, 429, Jason.encode!(%{"error" => %{"message" => "quota"}}))
+      end)
+
+      opts =
+        ok_opts(bypass)
+        |> Keyword.put(:models, ["m1", "m2"])
+        |> Keyword.put(:target_lang, "zh")
+
+      assert {:error, {:http, 429}} = Translator.enrich([@payload], opts)
+    end
+
     test "posts chat completions; returns ref-echoed enriched fields" do
       bypass = Bypass.open()
       parent = self()
