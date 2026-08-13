@@ -11,6 +11,7 @@ defmodule EarssTranslateOpenai.Config do
   | `EARSS_TRANSLATE_OPENAI_API_KEY` | (none) |
   | `EARSS_TRANSLATE_OPENAI_MODEL` | `gpt-4o-mini` |
   | `EARSS_TRANSLATE_OPENAI_TIMEOUT_MS` | `60000` |
+  | `EARSS_TRANSLATE_OPENAI_CONNECT_TIMEOUT_MS` | `10000` |
   | `EARSS_TRANSLATE_OPENAI_MAX_CHARS_PER_REQUEST` | `200000` |
   | `EARSS_TRANSLATE_OPENAI_MAX_ITEMS_PER_REQUEST` | `50` |
   | `EARSS_TRANSLATE_OPENAI_JSON_MODE` | `true` |
@@ -19,6 +20,7 @@ defmodule EarssTranslateOpenai.Config do
   @base_url_default "https://api.openai.com/v1"
   @model_default "gpt-4o-mini"
   @timeout_ms_default 60_000
+  @connect_timeout_ms_default 10_000
   @max_chars_default 200_000
   @max_items_default 50
 
@@ -38,6 +40,9 @@ defmodule EarssTranslateOpenai.Config do
       timeout_ms:
         Keyword.get(opts, :timeout_ms) ||
           env_int("EARSS_TRANSLATE_OPENAI_TIMEOUT_MS", @timeout_ms_default),
+      connect_timeout_ms:
+        Keyword.get(opts, :connect_timeout_ms) ||
+          env_int("EARSS_TRANSLATE_OPENAI_CONNECT_TIMEOUT_MS", @connect_timeout_ms_default),
       max_chars:
         Keyword.get(opts, :max_chars) ||
           env_int("EARSS_TRANSLATE_OPENAI_MAX_CHARS_PER_REQUEST", @max_chars_default),

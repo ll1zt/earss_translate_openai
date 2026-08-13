@@ -49,10 +49,15 @@ defmodule EarssTranslateOpenai.Client do
         key -> [{"authorization", "Bearer " <> key}]
       end
 
+    # Bounded at every layer: connect (Mint) and receive. Without an
+    # explicit connect timeout a stalled gateway could hold the host's
+    # limiter slot for minutes (pool checkout is bounded by Finch's own
+    # 5s default).
     case Req.post(url,
            json: body,
            headers: headers,
            receive_timeout: config.timeout_ms,
+           connect_options: [timeout: config.connect_timeout_ms],
            retry: false
          ) do
       {:ok, %Req.Response{status: 200, body: raw}} ->
