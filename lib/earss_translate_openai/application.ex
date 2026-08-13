@@ -3,10 +3,14 @@ defmodule EarssTranslateOpenai.Application do
 
   use Application
 
+  @register_attempts 30
+  @register_interval_ms 200
+
   @impl true
   def start(_type, _args) do
     _ = maybe_register()
-    # Host may start after this app; retry a few times when used as a Mix dep.
+    # Host may start after this app; retry until registered or the budget is
+    # spent. Stops as soon as registration succeeds (or is already done).
     _ = schedule_register_retries()
 
     children = []
@@ -14,23 +18,27 @@ defmodule EarssTranslateOpenai.Application do
     Supervisor.start_link(children, opts)
   end
 
+  # Short-lived helper process (bounded retries, exits on success): it is not
+  # part of the supervision tree on purpose — once registration succeeds or
+  # the attempt budget is spent there is nothing left to supervise.
   defp schedule_register_retries do
     spawn(fn ->
-      Enum.each(1..30, fn _ ->
-        Process.sleep(200)
+      Enum.reduce_while(1..@register_attempts, :ok, fn _attempt, _acc ->
+        Process.sleep(@register_interval_ms)
 
         case maybe_register() do
-          :ok -> :ok
-          {:ok, _} -> :ok
-          :already -> :ok
-          _ -> :ok
+          :ok -> {:halt, :ok}
+          :already -> {:halt, :ok}
+          :waiting -> {:cont, :ok}
+          _ -> {:cont, :ok}
         end
       end)
     end)
   end
 
-  # Host Earss exposes Earss.Translate.Registry. When running this package alone
-  # (mix test), the module is absent — skip registration quietly.
+  # Host Earss exposes Earss.Enrichment.Registry (enricher registry). When
+  # running this package alone (mix test), the module is absent — skip
+  # registration quietly.
   defp maybe_register do
     registry = Module.concat([Earss, Enrichment, Registry])
 

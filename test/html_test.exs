@@ -111,6 +111,16 @@ defmodule EarssTranslateOpenai.HTMLTest do
       assert {:ok, [block]} = HTML.extract_blocks(html)
       assert {:error, :placeholder_mismatch} = HTML.render_block("⟦0⟧ ⟦0⟧", block)
     end
+
+    test "re-escapes entities in attribute values" do
+      # Floki decodes entities during parsing; the reassembled HTML must
+      # re-escape them so the output stays valid
+      html = ~s(<p><a href="/a?x=1&amp;y=2" title="say &quot;hi&quot;">A</a></p>)
+      assert {:ok, [block]} = HTML.extract_blocks(html)
+
+      assert {:ok, rendered} = HTML.render_block("⟦0⟧", block)
+      assert rendered == ~s(<p><a href="/a?x=1&amp;y=2" title="say &quot;hi&quot;">A</a></p>)
+    end
   end
 
   describe "to_plain_text/1" do

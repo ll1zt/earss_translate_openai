@@ -215,7 +215,13 @@ defmodule EarssTranslateOpenai.HTML do
     Enum.map(attrs, fn {name, value} -> ~s( #{name}="#{escape_attr(value)}") end) |> Enum.join()
   end
 
+  # Floki decodes entities during parsing, so attribute values are re-emitted
+  # raw here: escape `&` first (a bare `&` would otherwise create an
+  # ambiguous/HTML-invalid attribute), then quotes.
   defp escape_attr(value) do
-    value |> to_string() |> String.replace("\"", "&quot;")
+    value
+    |> to_string()
+    |> String.replace("&", "&amp;")
+    |> String.replace("\"", "&quot;")
   end
 end
